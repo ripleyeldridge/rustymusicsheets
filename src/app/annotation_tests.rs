@@ -43,6 +43,51 @@ fn generated_pdf(path: &std::path::Path, pages: u32, name: &str) {
 }
 
 #[test]
+fn resolution_upgrade_during_pen_contact_preserves_geometry_and_single_stroke() {
+    let (_root, ctx, mut app, source, hash) = fixture();
+    let original = std::fs::read(&source).unwrap();
+    let size = [1100.0, 800.0];
+    ready(&mut app, &ctx, size);
+    click(&mut app, &ctx, size, "Annotate");
+    let rect = ready(&mut app, &ctx, size)[0];
+    let a = rect.lerp_inside(egui::vec2(0.2, 0.3));
+    let b = rect.lerp_inside(egui::vec2(0.5, 0.4));
+    let c = rect.lerp_inside(egui::vec2(0.7, 0.6));
+    let mut pen = crate::pen_input::TestPen::default();
+    let events = pen.events(&ctx, &[(a, Some(true))]);
+    frame(&mut app, &ctx, size, events);
+    assert!(app.annotations.drawing());
+    // Deliberately change the raster rounding. Layout must retain its latched aspect.
+    app.renderer.inject_test_texture(
+        &ctx,
+        PageKey {
+            hash: hash.clone(),
+            page: 0,
+            pixels: 4096,
+        },
+        [1367, 2048],
+    );
+    let events = pen.events(&ctx, &[(b, None)]);
+    let output = frame(&mut app, &ctx, size, events);
+    assert_eq!(page_rects(&output)[0], rect);
+    assert!(app.annotations.drawing());
+    app.turn(true);
+    assert_eq!(
+        app.reader.page, 0,
+        "Upgrade must not permit a turn under the pen"
+    );
+    let events = pen.events(&ctx, &[(c, Some(false))]);
+    frame(&mut app, &ctx, size, events);
+    flush(&mut app, &ctx, size);
+    let ink = store::load(&app.paths.data, &hash, 0, 3).unwrap().ink;
+    assert_eq!(ink.strokes.len(), 1);
+    assert_eq!(ink.strokes[0].points.len(), 3);
+    assert!((ink.strokes[0].points[0].x - 0.2).abs() < 0.01);
+    assert!((ink.strokes[0].points[2].x - 0.7).abs() < 0.01);
+    assert_eq!(std::fs::read(source).unwrap(), original);
+}
+
+#[test]
 fn performance_save_status_does_not_cut_strokes_or_turn_pages() {
     let (_root, ctx, mut app, _, hash) = fixture();
     app.performance = true;

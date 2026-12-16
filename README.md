@@ -51,6 +51,14 @@ This project was built with substantial AI assistance. It is a working, evolving
 - **Choose paths instead of typing them** using Browse dialogs for music engines, SoundFonts, MusicXML input and export destinations.
 
 Original score documents are not rewritten by metadata editing or detection. Instrument metadata is stored in the local library database, **not embedded into the PDFs/images**. Scores are not uploaded for OCR.
+
+### Rendering improvements in the local development build
+The rendering preview after v0.7.0 preserves useful next-page work during ordinary turns, prioritizes the visible spread and forward pages, and immediately uses a cached version of the correct page while sharpening it. PDF viewing uses bounded raw Poppler RGB output instead of a PNG compression/decompression round trip. A single worker and the 128 MiB/12-texture cache remain bounded; this is not whole-score preloading.
+
+Raster resolution follows the displayed page rather than unused screen width. Preview/refinement share stable annotation geometry, including during pen contact. Expand **Reader → Rendering diagnostics** outside Performance for forward-page readiness, cache usage and session-only queue/render/texture-submission timings; these do not log score content. The submission timing excludes asynchronous GPU execution.
+
+These changes are a local preview, not a change to published v0.7.0 assets. Warm prefetched pages can display without another rasterizer run; cold or complex pages and very rapid jumps may still wait. An opt-in generated vector/scan-like benchmark is available as `cargo test --locked --release --test core rendering_performance -- --ignored --nocapture`. It compares helper-plus-decode time, not physical tablet display latency.
+
 ## Spotlight: offline instrument detection
 Finding the right part should not depend on a perfectly named file. RustyMusicSheets can inspect instrument labels printed inside scores and propose structured metadata you can review, save, and filter on.
 

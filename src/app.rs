@@ -449,7 +449,6 @@ impl MusicApp {
         self.annotations.save_now();
         self.jump = self.reader.page + 1;
         self.save_page_at = Some(Instant::now() + Duration::from_millis(300));
-        self.renderer.invalidate_requests();
         self.status.clear();
     }
 
@@ -1905,12 +1904,7 @@ impl MusicApp {
                     self.reader.jump(self.jump.saturating_sub(1));
                     self.changed_page();
                 }
-                if ui
-                    .checkbox(&mut self.reader.two_pages, "Two pages")
-                    .changed()
-                {
-                    self.renderer.invalidate_requests();
-                }
+                ui.checkbox(&mut self.reader.two_pages, "Two pages");
                 ui.checkbox(&mut self.fit_width, "Fit width");
                 ui.add(egui::Slider::new(&mut self.zoom, 0.5..=3.0).text("Zoom"));
                 if ui.button("Reset zoom").clicked() {
@@ -1942,6 +1936,7 @@ impl MusicApp {
         if self.annotations.editing() {
             self.pen_input.diagnostic_ui(ui);
         }
+        self.renderer.diagnostic_ui(ui);
         if !self.reader.sequence.is_empty() {
             ui.label(format!(
                 "Setlist item {} of {}",
@@ -2002,36 +1997,33 @@ impl MusicApp {
             } else {
                 1
             };
-            let pixels = ((available.x.max(available.y) * ctx.pixels_per_point() * self.zoom)
-                as u32)
-                .clamp(1024, 2560);
-            // Coarse buckets prevent a separate render for every window-resize pixel.
-            let pixels = pixels.div_ceil(512) * 512;
-            let pages: Vec<_> = (0..count)
-                .map(|offset| PageKey {
-                    hash: score.hash.clone(),
-                    page: self.reader.page + offset,
-                    pixels,
-                })
-                .collect();
-            for key in &pages {
-                self.renderer.request(key.clone());
-            }
-            for page in [
-                self.reader.page.checked_sub(1),
-                self.reader.page.checked_add(count),
-                self.reader.page.checked_add(count + 1),
-            ]
-            .into_iter()
-            .flatten()
-            .filter(|&p| p < score.pages)
-            {
-                self.renderer.request(PageKey {
+            let gpu_limit = ctx.input(|input| input.max_texture_side);
+            let make_key = |page, renderer: &PageRenderer| {
+                let mut key = PageKey {
                     hash: score.hash.clone(),
                     page,
-                    pixels,
-                });
-            }
+                    pixels: 0,
+                };
+                let size = crate::render::display_size(
+                    available,
+                    count,
+                    renderer.aspect(&key),
+                    self.fit_width,
+                    self.zoom,
+                );
+                key.pixels = crate::render::target_pixels(size, ctx.pixels_per_point(), gpu_limit);
+                key
+            };
+            let pages: Vec<_> = (0..count)
+                .map(|offset| make_key(self.reader.page + offset, &self.renderer))
+                .collect();
+            // Always prepare the next full spread before backward lookahead.
+            let lookahead: Vec<_> = (self.reader.page + count
+                ..(self.reader.page + count + 2).min(score.pages))
+                .chain(self.reader.page.checked_sub(1))
+                .map(|page| make_key(page, &self.renderer))
+                .collect();
+            self.renderer.set_view(&pages, &lookahead);
             let mut annotation_surfaces = Vec::new();
             let ink_tools = self.annotations.captures_page_drag();
             egui::ScrollArea::both()
@@ -2044,18 +2036,18 @@ impl MusicApp {
                             if annotation_bound {
                                 self.annotations.request_page(key.page);
                             }
-                            if let Some(texture) = self.renderer.texture(&key) {
-                                let native = texture.size_vec2();
-                                let width = ((available.x - 20.0) / count as f32).max(64.0);
-                                let scale = if self.fit_width {
-                                    width / native.x
-                                } else {
-                                    (width / native.x)
-                                        .min((available.y - 12.0).max(64.0) / native.y)
-                                } * self.zoom;
+                            if let Some(texture) = self.renderer.best_texture(&key) {
+                                let size = crate::render::display_size(
+                                    available,
+                                    count,
+                                    self.renderer.aspect(&key),
+                                    self.fit_width,
+                                    self.zoom,
+                                );
                                 let response = ui.add(
                                     egui::Image::new(&texture)
-                                        .fit_to_exact_size(native * scale)
+                                        .maintain_aspect_ratio(false)
+                                        .fit_to_exact_size(size)
                                         .sense(if ink_tools {
                                             egui::Sense::click_and_drag()
                                         } else {

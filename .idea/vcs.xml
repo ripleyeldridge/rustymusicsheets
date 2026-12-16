@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/target/vst3-sdk" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/target/vst3-sdk/base" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/target/vst3-sdk/cmake" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/target/vst3-sdk/pluginterfaces" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/target/vst3-sdk/public.sdk" vcs="Git" />
+  </component>
+</project>

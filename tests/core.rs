@@ -22,6 +22,9 @@ mod setlist_cases;
 #[path = "support/rescan_cases.rs"]
 mod rescan_cases;
 
+#[path = "support/render_cases.rs"]
+mod render_cases;
+
 #[path = "support/instrument_cases.rs"]
 mod instrument_cases;
 
